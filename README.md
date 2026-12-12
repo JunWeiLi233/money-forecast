@@ -1,12 +1,17 @@
-# Money Forecast
+# Cash-Flow and Spending Forecasts
 
-Cash-flow and spending models extracted from [MonkeyFinance](https://github.com/JunWeiLi233/monkeyfinance). The JavaScript package runs locally with Node.js 22 or later and has no runtime dependencies.
+Money Forecast projects income, spending, and net cash flow from transaction history or monthly cash balances. It packages three models extracted from [MonkeyFinance](https://github.com/JunWeiLi233/monkeyfinance) as a standalone JavaScript library.
+
+## Quick start
+
+Clone the repository and use Node.js 22 or later. The models have no runtime dependencies.
 
 ```sh
-npm test
+git clone https://github.com/JunWeiLi233/money-forecast.git
+cd money-forecast
 ```
 
-From a checkout, import the models from `./src/index.js`.
+Save the following as `example.mjs` in the repository root and run `node example.mjs`.
 
 ```js
 import { forecastCashFlow } from "./src/index.js";
@@ -20,12 +25,55 @@ const nextThreeMonths = forecastCashFlow({
   ],
   commitments: [{ amount: 1200, rowIds: [] }]
 });
+console.table(nextThreeMonths);
 ```
 
-## Models
+| Month | Projected income | Projected spending |
+| --- | ---: | ---: |
+| 2026-05 | 3,000.00 | 1,263.08 |
+| 2026-06 | 3,000.00 | 1,261.04 |
+| 2026-07 | 3,000.00 | 1,263.08 |
 
-- **Cash flow.** `forecastCashFlow({ ledger, commitments, asOf, months?, spendingHalfLifeDays?, categorizedIncomeOnly? })` projects recurring income and spending from signed transactions and known monthly commitments. Use positive amounts for deposits and negative amounts for spending. Each commitment has a positive monthly `amount` and a `rowIds` array of past payments already covered by that commitment. `prepareCashFlow` and `projectCashFlow` expose the preprocessing and projection steps independently.
-- **Calendar cash flow.** `calendarForecastFromLedger(rows, asOf, currency)` takes signed rows with `date`, `amount`, and `category` and returns weekly, three-month, and twelve-month net cash-flow projections. Pass rows for one currency and ISO calendar dates. The model requires four complete months after the first posting month. `predictCalendarCashFlow(history, month, lead)` scores oldest-first monthly totals with nonnegative `income` and `spending`, a target calendar month from 1 through 12, and a positive lead. The bundled trees were trained on the public Berka ledger. The source archive checksum is recorded in the tree file.
-- **Declining cash pool.** `projectDecliningPool(history, firstMonth, monthCount = 3)` estimates spending and simulates alternative spending paths using recent monthly cash retention and spending rates. Supply at least four complete, oldest-first entries with `month` (`YYYY-MM`), positive `openingCash`, positive `closingCash`, and nonnegative `spending`. Set `firstMonth` after the last history month. `projectDecliningPoolWeek(history, asOf)` projects the seven calendar days after `asOf`.
+## Forecast models
 
-The tests cover the original forecast behavior, including parity between the bundled tree evaluator and native LightGBM for a reference input.
+| Model | Input | Output |
+| --- | --- | --- |
+| Recurring cash flow | Signed ledger transactions and known monthly commitments | Monthly income and spending, with a net range when enough history is available to replay |
+| Calendar LightGBM | Signed ledger transactions in one currency | Net cash flow for the next seven days, three full months, and twelve full months, with alternative paths |
+| Declining cash pool | Monthly opening cash, closing cash, and spending | Monthly or seven-day spending estimates with simulated alternative paths |
+
+### Recurring cash flow
+
+The model estimates how often each payer deposits money and gives more weight to recent deposits. It adds known commitments to a forecast of day-to-day spending, weighted toward recent transactions. When enough history is available, it replays prior months to estimate a net cash-flow range.
+
+### Calendar LightGBM
+
+The calendar model uses the target month, forecast lead, and summaries of recent income, spending, and net cash flow. It scales features by recent gross activity so the same trees can score histories of different sizes.
+
+The bundled trees were trained on the earliest 56 of 70 complete months from the public Berka ledger. The training script reserves the final 14 months for evaluation. It fits a central estimate with absolute-error loss and separate trees for the 20th and 80th percentiles. The source archive SHA-256 is recorded in [the tree export](src/calendarCashFlowTrees.js).
+
+### Declining cash pool
+
+The model uses recent ratios of closing cash to opening cash and spending to opening cash. It projects how much cash carries into future months and resamples paired ratios to simulate spending paths. A fixed seed makes repeated calls with the same input reproducible.
+
+## Verify the bundled models
+
+```sh
+npm test
+```
+
+| Test suite | Passing tests | Coverage |
+| --- | ---: | --- |
+| Recurring cash flow | 32 | Pay schedules, commitments, transfer exclusion, and replay-based ranges |
+| Calendar LightGBM | 3 | Native LightGBM reference parity, feature construction, and forecast horizons |
+| Declining cash pool | 3 | Central estimates, reproducible paths, and weeks spanning a month boundary |
+
+The tree evaluator matches native LightGBM within `1e-12` for the central and both quantile tree ensembles on the bundled reference input. The table reports implementation checks. Forecast accuracy on held-out data requires a separate backtest.
+
+## Use your own transactions
+
+- **Recurring cash flow.** Call `forecastCashFlow({ ledger, commitments, asOf })`. Ledger rows use `postedAt`, `merchant`, and a signed `amount`. Use positive amounts for deposits and negative amounts for spending. For each commitment, provide a positive monthly `amount` and the `rowIds` of past payments already covered. The default is three months. Pass `months`, `spendingHalfLifeDays`, or `categorizedIncomeOnly` to change the projection settings. `prepareCashFlow` and `projectCashFlow` expose the two steps separately.
+- **Calendar cash flow.** Call `calendarForecastFromLedger(rows, asOf, currency)`. Use `date`, signed `amount`, and `category` for each row, with ISO dates and one currency per call. The model requires four complete months after the first posting month. To score monthly aggregates directly, call `predictCalendarCashFlow(history, month, lead)` with oldest-first nonnegative `income` and `spending` totals, a calendar month from 1 through 12, and a positive lead.
+- **Declining cash pool.** Call `projectDecliningPool(history, firstMonth, monthCount = 3)` or `projectDecliningPoolWeek(history, asOf)`. Supply at least four complete, oldest-first rows with `month` in `YYYY-MM` format, positive `openingCash` and `closingCash`, and nonnegative `spending`. For monthly projections, set `firstMonth` after the last history month.
+
+The public functions are exported from [`src/index.js`](src/index.js).
