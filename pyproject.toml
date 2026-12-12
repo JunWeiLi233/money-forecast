@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "money-forecast"
+version = "0.2.0"
+description = "Cash-flow and spending forecasts from transaction and balance history"
+readme = "README.md"
+requires-python = ">=3.10"
+
+[tool.setuptools]
+packages = ["money_forecast"]
+
+[tool.setuptools.package-data]
+money_forecast = ["trees.json"]
