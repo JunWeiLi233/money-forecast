@@ -1,0 +1,13 @@
+{
+  "name": "money-forecast",
+  "version": "0.1.0",
+  "description": "Cash-flow and spending forecast models extracted from MonkeyFinance",
+  "type": "module",
+  "exports": "./src/index.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}
